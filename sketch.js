@@ -1,15 +1,16 @@
 // ---------- 1. Brand tokens (copied from the Figma "Brand" variables) ----------
 const BRAND_PRESETS = {
-  google:   { name: "Google",   bgColor: "#FFFFFF", textColor: "#202124", accentColor: "#4285F4", fontFamily: "Google Sans",       motionMode: "wave", ready: true },
-  stripe:   { name: "Stripe",   bgColor: "#FFFFFF", textColor: "#061B31", accentColor: "#533AFD", fontFamily: "Inter",             motionMode: "echo", ready: false },
-  shopify:  { name: "Shopify",  bgColor: "#000000", textColor: "#FFFFFF", accentColor: "#95BF47", fontFamily: "DM Sans",           motionMode: "grid", ready: false },
-  ramp:     { name: "Ramp",     bgColor: "#0C0A08", textColor: "#FFFFFF", accentColor: "#E4F222", fontFamily: "Space Grotesk",     motionMode: "grid", ready: false },
-  doordash: { name: "DoorDash", bgColor: "#EB1700", textColor: "#FFFFFF", accentColor: "#191919", fontFamily: "Plus Jakarta Sans", motionMode: "wave", ready: false }
+  google:   { name: "Google",   bgColor: "#FFFFFF", textColor: "#202124", accentColor: "#4285F4", fontFamily: "Google Sans",       motionMode: "wave" },
+  stripe:   { name: "Stripe",   bgColor: "#FFFFFF", textColor: "#061B31", accentColor: "#533AFD", fontFamily: "Inter",             motionMode: "echo" },
+  shopify:  { name: "Shopify",  bgColor: "#000000", textColor: "#FFFFFF", accentColor: "#95BF47", fontFamily: "DM Sans",           motionMode: "grid" },
+  ramp:     { name: "Ramp",     bgColor: "#0C0A08", textColor: "#FFFFFF", accentColor: "#E4F222", fontFamily: "Space Grotesk",     motionMode: "grid" },
+  doordash: { name: "DoorDash", bgColor: "#EB1700", textColor: "#FFFFFF", accentColor: "#191919", fontFamily: "Plus Jakarta Sans", motionMode: "wave" }
 };
 
 // ---------- 2. State: every value the tool keeps track of ----------
 const google = BRAND_PRESETS.google;
 let state = {
+  brand: "google",
   text: "Make it move.",
   waveSpeed: 1,          // 1 = one wave every 2 seconds
   waveAmplitude: 24,     // pixels in the 1080 export
@@ -32,7 +33,10 @@ function setup() {
   const canvas = createCanvas(SIZE, SIZE);
   pixelDensity(1);
   canvas.parent("canvasHolder");
-  document.fonts.load(`700 100px "${state.fontFamily}"`);
+  // Fetch every brand font up front, so switching brands has no font flash
+  for (const brand of Object.values(BRAND_PRESETS)) {
+    document.fonts.load(`700 100px "${brand.fontFamily}"`);
+  }
 }
 
 function draw() {
@@ -110,12 +114,23 @@ const byId = id => document.getElementById(id);
 for (const [key, brand] of Object.entries(BRAND_PRESETS)) {
   const button = document.createElement("button");
   button.type = "button";
-  button.disabled = !brand.ready;
-  button.setAttribute("aria-pressed", key === "google");
+  button.dataset.brand = key;
+  button.setAttribute("aria-pressed", key === state.brand);
+  button.addEventListener("click", () => selectBrand(key));
   const swatches = [brand.bgColor, brand.textColor, brand.accentColor]
     .map(colour => `<i style="background:${colour}"></i>`).join("");
-  button.innerHTML = `<span class="swatches">${swatches}</span>${brand.name}`;
+  button.innerHTML = `<span class="swatches">${swatches}</span>${brand.name}<span class="font-name">${brand.fontFamily}</span>`;
   byId("brandPicker").appendChild(button);
+}
+
+// Swap the colours, font and motion style. Text and slider values stay as they are.
+// motionMode is stored now; every brand draws Wave Ribbon until the other styles exist.
+function selectBrand(key) {
+  const { bgColor, textColor, accentColor, fontFamily, motionMode } = BRAND_PRESETS[key];
+  Object.assign(state, { brand: key, bgColor, textColor, accentColor, fontFamily, motionMode });
+  for (const button of byId("brandPicker").children) {
+    button.setAttribute("aria-pressed", button.dataset.brand === key);
+  }
 }
 
 // Emoji are blocked for now: Windows would draw Windows-style ones
