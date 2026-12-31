@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kinetic Type Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar" aria-label="Design controls">
+    <h1>Kinetic Type Studio</h1>
+
+    <fieldset>
+      <legend>Brand <span class="note">Google only for now</span></legend>
+      <div id="brandPicker" class="brands"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Motion</legend>
+      <div class="segmented">
+        <button type="button" aria-pressed="true">Wave Ribbon</button>
+        <button type="button" disabled>Echo Trail</button>
+        <button type="button" disabled>Grid Pulse</button>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label for="headline">Text</label>
+      <input id="headline" type="text" maxlength="40" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <div class="row"><label for="waveSpeed">Wave speed</label><output id="waveSpeedValue"></output></div>
+      <input id="waveSpeed" type="range" min="0.25" max="2" step="0.05">
+    </div>
+
+    <div class="field">
+      <div class="row"><label for="waveAmplitude">Wave amplitude</label><output id="waveAmplitudeValue"></output></div>
+      <input id="waveAmplitude" type="range" min="0" max="70" step="1">
+    </div>
+
+    <div class="field later">
+      <div class="row"><label for="typeScale">Type scale</label><span>Later</span></div>
+      <input id="typeScale" type="range" disabled>
+    </div>
+
+    <div class="field later">
+      <div class="row"><label for="gridDensity">Grid density</label><span>Later</span></div>
+      <input id="gridDensity" type="range" disabled>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="segmented ratios" role="group" aria-label="Aspect ratio">
+        <button type="button" aria-pressed="true">1:1</button>
+        <button type="button" disabled>16:9</button>
+        <button type="button" disabled>9:16</button>
+      </div>
+      <button type="button" class="primary" disabled>Export</button>
+    </header>
+
+    <section class="stage">
+      <div class="fit">
+        <div id="canvasHolder" role="img"></div>
+      </div>
+      <p class="caption">1:1 preview · exports at 1080 × 1080</p>
+    </section>
+
+    <footer class="timeline">
+      <button type="button" id="playPause" class="primary">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path id="playIcon" fill="currentColor"/></svg>
+      </button>
+      <input type="range" aria-label="Timeline" disabled value="25">
+      <span class="time">0:00 / 0:04</span>
+    </footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.1/lib/p5.min.js"></script>
+  <script src="sketch.js"></script>
+</body>
+</html>
