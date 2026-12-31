@@ -36,7 +36,7 @@ h1 { font-size: 18px; font-weight: 600; }
 fieldset { border: 0; }
 legend, label { font-size: 12px; font-weight: 500; }
 legend { display: flex; justify-content: space-between; width: 100%; margin-bottom: 6px; }
-output, .later span { color: var(--muted); font-weight: 400; }
+output { color: var(--muted); font-weight: 400; }
 
 .brands { display: grid; gap: 4px; }
 .brands button {
@@ -59,10 +59,11 @@ output, .later span { color: var(--muted); font-weight: 400; }
 .segmented button[aria-pressed="true"] { background: var(--text); color: var(--panel); font-weight: 600; }
 
 /* Anything not built yet is faded */
-button:disabled, .later, .timeline input:disabled, .time { opacity: 0.4; }
+button:disabled, .timeline input:disabled, .time { opacity: 0.4; }
 .time { white-space: nowrap; }
 
 .field { display: grid; gap: 6px; }
+.field[hidden] { display: none; }
 .row { display: flex; justify-content: space-between; }
 input[type="text"] {
   height: 40px;

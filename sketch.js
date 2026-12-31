@@ -12,8 +12,10 @@ const google = BRAND_PRESETS.google;
 let state = {
   brand: "google",
   text: "Make it move.",
-  waveSpeed: 1,          // 1 = one wave every 2 seconds
-  waveAmplitude: 24,     // pixels in the 1080 export
+  waveSpeed: 1,          // 1 = one cycle every 2 seconds
+  waveAmplitude: 24,     // wave height, trail spacing or pulse strength
+  typeScale: 100,        // percent of the normal type size
+  gridDensity: 3,        // cells across and down in Grid Pulse
   // People who ask their system for less motion start paused
   isPaused: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   bgColor: google.bgColor,
@@ -27,7 +29,7 @@ let state = {
 const SIZE = 1080;        // export size
 const MAX_WIDTH = 900;    // leaves a 90px margin on each side
 const START_SIZE = 225;   // largest type size
-let phase = 0;            // where the wave is right now
+let phase = 0;            // where the motion is right now
 
 function setup() {
   const canvas = createCanvas(SIZE, SIZE);
@@ -44,23 +46,27 @@ function draw() {
     phase += (Math.min(deltaTime, 50) / 1000) * state.waveSpeed * Math.PI;
   }
   background(state.bgColor);
-  drawWaveRibbon();
+  const words = state.text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return;
+  drawingContext.textBaseline = "middle";
+  drawingContext.textAlign = "left";
+  MODES[state.motionMode].draw(words);
 }
 
 function setFont(size) {
   drawingContext.font = `700 ${size}px "${state.fontFamily}", sans-serif`;
 }
 
-// Put words onto lines, shrinking the type until everything fits
-function layoutText(words) {
-  let size = START_SIZE;
+// Put words onto lines, shrinking the type until everything fits the box
+function layoutText(words, startSize, maxWidth, maxHeight) {
+  let size = Math.round(startSize);
   while (true) {
     setFont(size);
     const lines = [];
     let line = [];
     for (const word of words) {
       const attempt = [...line, word].join(" ");
-      if (line.length && drawingContext.measureText(attempt).width > MAX_WIDTH) {
+      if (line.length && drawingContext.measureText(attempt).width > maxWidth) {
         lines.push(line);
         line = [word];
       } else {
@@ -69,35 +75,28 @@ function layoutText(words) {
     }
     if (line.length) lines.push(line);
 
-    const fitsWidth = words.every(w => drawingContext.measureText(w).width <= MAX_WIDTH);
-    const fitsHeight = lines.length * size * 1.15 <= MAX_WIDTH;
-    if ((fitsWidth && fitsHeight) || size <= 70) return { lines, size };
-    size -= 5;
+    const fitsWidth = words.every(w => drawingContext.measureText(w).width <= maxWidth);
+    const fitsHeight = lines.length * size * 1.15 <= maxHeight;
+    if ((fitsWidth && fitsHeight) || size <= 4) return { lines, size };
+    size = Math.max(4, size > 20 ? size - 5 : size - 1);
   }
 }
 
-function drawWaveRibbon() {
-  const words = state.text.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return;
-
-  const { lines, size } = layoutText(words);
+// Draw laid-out lines centred on (centreX, centreY), letter by letter.
+// lift(x) moves each letter up or down; the last word can use the accent colour.
+function drawLines({ lines, size }, centreX, centreY, { lift = () => 0, accent = state.accentColor } = {}) {
   setFont(size);
-  drawingContext.textBaseline = "middle";
-  drawingContext.textAlign = "left";
-
   const lineHeight = size * 1.15;
-  let y = SIZE / 2 - ((lines.length - 1) * lineHeight) / 2;
+  const wordCount = lines.flat().length;
+  let y = centreY - ((lines.length - 1) * lineHeight) / 2;
   let wordIndex = 0;
 
   for (const line of lines) {
-    let x = (SIZE - drawingContext.measureText(line.join(" ")).width) / 2;
+    let x = centreX - drawingContext.measureText(line.join(" ")).width / 2;
     for (const word of line) {
-      // The last word uses the accent colour
-      drawingContext.fillStyle = wordIndex === words.length - 1 ? state.accentColor : state.textColor;
+      drawingContext.fillStyle = wordIndex === wordCount - 1 ? accent : state.textColor;
       for (const letter of word) {
-        // The wave follows position across the canvas, so lines never collide
-        const lift = Math.sin(phase - x * 0.008) * state.waveAmplitude;
-        drawingContext.fillText(letter, x, y + lift);
+        drawingContext.fillText(letter, x, y + lift(x));
         x += drawingContext.measureText(letter).width;
       }
       x += drawingContext.measureText(" ").width;
@@ -106,6 +105,78 @@ function drawWaveRibbon() {
     y += lineHeight;
   }
 }
+
+const mainSize = () => START_SIZE * state.typeScale / 100;
+
+function drawWaveRibbon(words) {
+  const layout = layoutText(words, mainSize(), MAX_WIDTH, MAX_WIDTH);
+  // The wave follows position across the canvas, so lines never collide
+  drawLines(layout, SIZE / 2, SIZE / 2, { lift: x => Math.sin(phase - x * 0.008) * state.waveAmplitude });
+}
+
+// Three faded copies trail above the text, spreading out and closing again
+const ECHO_OPACITY = [0.36, 0.22, 0.12];
+function drawEchoTrail(words) {
+  // Spacing grows with the type size, so small text never gets pulled apart
+  const stepFor = size => (state.waveAmplitude / 70) * size * 0.3;
+  const room = stepFor(mainSize()) * ECHO_OPACITY.length;   // space the copies need
+  const layout = layoutText(words, mainSize(), MAX_WIDTH, MAX_WIDTH - room);
+  const step = stepFor(layout.size);
+  const centreY = SIZE / 2 + (step * ECHO_OPACITY.length) / 2;
+  for (let k = ECHO_OPACITY.length; k >= 1; k--) {
+    const spread = 0.65 + 0.35 * Math.cos(phase - k * 0.4);
+    drawingContext.globalAlpha = ECHO_OPACITY[k - 1];
+    drawLines(layout, SIZE / 2, centreY - k * step * spread);
+  }
+  drawingContext.globalAlpha = 1;
+  drawLines(layout, SIZE / 2, centreY);
+}
+
+// Contrast between two colours, using the WCAG formula
+function contrast(a, b) {
+  const luminance = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// A grid of repeats; a pulse of size and opacity travels out from the centre
+function drawGridPulse(words) {
+  const count = state.gridDensity;
+  const cell = (SIZE - 68) / count;
+  const start = 78 * (state.typeScale / 100) * (3 / count);
+  const layout = layoutText(words, start, cell * 0.88, cell * 0.88);
+  const strength = state.waveAmplitude / 70;
+  const shrink = Math.min(0.7, strength * 1.3);
+  const fade = Math.min(0.75, strength * 1.45);
+  // Small accent text must be easy to read, otherwise use the text colour
+  const accent = contrast(state.accentColor, state.bgColor) >= 4.5 ? state.accentColor : state.textColor;
+
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      const distance = Math.hypot(col - (count - 1) / 2, row - (count - 1) / 2);
+      const rest = (1 - Math.cos(phase - distance * 1.2)) / 2;   // 0 at the peak of the pulse
+      drawingContext.save();
+      drawingContext.translate(34 + (col + 0.5) * cell, 34 + (row + 0.5) * cell);
+      drawingContext.scale(1 - shrink * rest, 1 - shrink * rest);
+      drawingContext.globalAlpha = 1 - fade * rest;
+      drawLines(layout, 0, 0, { accent });
+      drawingContext.restore();
+    }
+  }
+}
+
+// Each motion mode: how it draws, and what the two sliders are called
+const MODES = {
+  wave: { draw: drawWaveRibbon, speed: "Wave speed",  amount: "Wave amplitude" },
+  echo: { draw: drawEchoTrail,  speed: "Echo speed",  amount: "Trail spacing" },
+  grid: { draw: drawGridPulse,  speed: "Pulse speed", amount: "Pulse strength" }
+};
 
 // ---------- 4. Controls ----------
 const byId = id => document.getElementById(id);
@@ -124,13 +195,30 @@ for (const [key, brand] of Object.entries(BRAND_PRESETS)) {
 }
 
 // Swap the colours, font and motion style. Text and slider values stay as they are.
-// motionMode is stored now; every brand draws Wave Ribbon until the other styles exist.
 function selectBrand(key) {
   const { bgColor, textColor, accentColor, fontFamily, motionMode } = BRAND_PRESETS[key];
   Object.assign(state, { brand: key, bgColor, textColor, accentColor, fontFamily, motionMode });
   for (const button of byId("brandPicker").children) {
     button.setAttribute("aria-pressed", button.dataset.brand === key);
   }
+  showMode();
+}
+
+// Highlight the current motion style and show only the controls it uses
+function showMode() {
+  const mode = MODES[state.motionMode];
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === state.motionMode);
+  }
+  byId("waveSpeedLabel").textContent = mode.speed;
+  byId("waveAmplitudeLabel").textContent = mode.amount;
+  byId("gridDensityField").hidden = state.motionMode !== "grid";
+}
+for (const button of document.querySelectorAll("[data-mode]")) {
+  button.addEventListener("click", () => {
+    state.motionMode = button.dataset.mode;
+    showMode();
+  });
 }
 
 // Emoji are blocked for now: Windows would draw Windows-style ones
@@ -164,6 +252,9 @@ function connectSlider(name, format) {
 }
 connectSlider("waveSpeed", v => v.toFixed(2).replace(/0$/, "") + "×");
 connectSlider("waveAmplitude", v => v + " px");
+connectSlider("typeScale", v => v + "%");
+connectSlider("gridDensity", v => String(v));
+showMode();
 
 const playPause = byId("playPause");
 function showPlayState() {
